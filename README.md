@@ -14,23 +14,29 @@ Drive [R3NE](https://r3ne.app) (a node-based real-time VFX engine for macOS) fro
 
 ## Install (Codex CLI and Codex in ChatGPT Desktop)
 
-Use a current Codex CLI with plugin support. From a checkout of this repository, run:
+You need the `codex` command. ChatGPT Desktop ships one inside the app but does not put it on your `PATH`, so if `codex --version` says "command not found", define this shortcut to the bundled copy first (it lasts for that terminal window):
 
 ```sh
-codex plugin marketplace add "$PWD"
+codex() { "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex" "$@"; }
+```
+
+Then add the marketplace and install the plugin:
+
+```sh
+codex plugin marketplace add FranciscoOutonB/r3ne-app
+```
+
+```sh
 codex plugin add r3ne@r3ne-app
 ```
 
-For a GitHub install, replace the first command with
-`codex plugin marketplace add FranciscoOutonB/r3ne-app` once the plugin is on the default branch.
-Choose one source. Use a clean checkout because the plugin is installed from the repository root.
+Check it with `codex plugin list` (it should say `r3ne@r3ne-app  installed, enabled`) and `codex mcp list` (both `r3ne` and `r3ne-timeline` enabled). Quit and reopen ChatGPT Desktop, open a **local** Codex thread, and ask “Use R3NE health to report the app version.” with R3NE running.
 
-Restart ChatGPT Desktop using the same local Codex profile. In a local Codex thread,
-check Plugins for R3NE and ask “Use R3NE health to report the app version.”
-Run `codex mcp list` to check that both servers are enabled. If launch fails,
-make sure the desktop app can find `node` on PATH. Avoid registering the same servers manually.
+If the plugin is listed but its tools never appear, the desktop app can't find `node`: apps opened from the Dock don't read your shell's `PATH`. Install Node somewhere standard (`/usr/local/bin` or `/opt/homebrew/bin`), or open ChatGPT from a terminal with `open -a ChatGPT`. Don't also register the same servers by hand.
 
-This plugin runs locally on macOS. ChatGPT web cannot launch these servers.
+To work from a checkout instead of GitHub, run `codex plugin marketplace add "$PWD"` from a clean clone of this repository (the plugin is installed from the repository root). Use one source, not both.
+
+This plugin runs locally on macOS. ChatGPT web and mobile cannot launch these servers.
 [Public desktop distribution](https://developers.openai.com/plugins/deploy/desktop-only)
 requires OpenAI approval. Maintainers can build a submission ZIP from a committed checkout:
 
