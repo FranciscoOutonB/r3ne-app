@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "r3ne": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp-server/dist/index.mjs"
+      ],
+      "type": "stdio",
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "r3ne-timeline": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp-timeline/index.mjs"
+      ],
+      "type": "stdio",
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}
