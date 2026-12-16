@@ -1,15 +1,42 @@
-# R3NE — Claude Code plugin
+# R3NE — Claude Code, Codex and ChatGPT Desktop
 
-Drive [R3NE](https://r3ne.app) (a node-based real-time VFX engine for macOS) from Claude. The plugin bundles:
+Drive [R3NE](https://r3ne.app) (a node-based real-time VFX engine for macOS) from a local session. The plugin bundles:
 
-- **`r3ne` MCP server** — 20 tools for creating shaders, building 3D scenes, importing meshes, wiring nodes, seeing renders (`snapshot`), and saving projects. Talks to the running R3NE.app via `http://127.0.0.1:19780` (`R3NE_API_PORT` / `R3NE_API_BASE` env override).
-- **`r3ne` Skill** — teaches Claude the engine's mental model, MSL `@input` annotations, the 3D pipeline (Scene3D / Root composer), and common pitfalls. Auto-loads when you mention R3NE / VJ / shader / 3D scene.
+- **`r3ne` MCP server** — 22 tools for creating shaders, building 3D scenes, importing meshes, wiring nodes, seeing renders (`snapshot`), and saving projects. Talks to the running R3NE.app via `http://127.0.0.1:19780` (`R3NE_API_PORT` / `R3NE_API_BASE` env override).
+- **`r3ne-timeline` MCP server** — edit timeline regions and keyframes (`R3NE_API` overrides the local URL).
+- **`r3ne` Skill** — teaches the assistant the engine's mental model, MSL `@input` annotations, the 3D pipeline (Scene3D / Root composer), and common pitfalls. Auto-loads when you mention R3NE / VJ / shader / 3D scene.
 - **`r3ne-3d` Skill** — the 3D scene workflow: plan → skeleton → block-in → lighting → materials → camera → post, verifying each step with `snapshot`; importing meshes made in Blender (headless template script or the Blender MCP) or procedurally (stdlib glTF writer); look recipes, gotchas, and performance budgets for M3/M4/M5.
 
 ## Prerequisites
 
 - macOS with R3NE.app installed and running
 - Node.js 18+ on `PATH` (the bundled MCP server uses it; install via `brew install node` if needed)
+
+## Install (Codex CLI and Codex in ChatGPT Desktop)
+
+Use a current Codex CLI with plugin support. From a checkout of this repository, run:
+
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add r3ne@r3ne-app
+```
+
+For a GitHub install, replace the first command with
+`codex plugin marketplace add FranciscoOutonB/r3ne-app` once the plugin is on the default branch.
+Choose one source. Use a clean checkout because the plugin is installed from the repository root.
+
+Restart ChatGPT Desktop using the same local Codex profile. In a local Codex thread,
+check Plugins for R3NE and ask “Use R3NE health to report the app version.”
+Run `codex mcp list` to check that both servers are enabled. If launch fails,
+make sure the desktop app can find `node` on PATH. Avoid registering the same servers manually.
+
+This plugin runs locally on macOS. ChatGPT web cannot launch these servers.
+[Public desktop distribution](https://developers.openai.com/plugins/deploy/desktop-only)
+requires OpenAI approval. Maintainers can build a submission ZIP from a committed checkout:
+
+```sh
+git archive --format=zip -o ../r3ne-openai.zip HEAD plugin.json mcp.json skills mcp-server mcp-timeline LICENSE
+```
 
 ## Install (Claude Code)
 

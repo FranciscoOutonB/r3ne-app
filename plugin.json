@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "r3ne",
+  "version": "0.3.6",
+  "description": "Create live visuals, Metal shaders, 3D scenes and timeline animations in R3NE on macOS.",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "R3NE",
+        "shortDescription": "Control R3NE visuals and timelines on your Mac"
+      }
+    }
+  }
+}

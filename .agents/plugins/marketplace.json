@@ -1,0 +1,20 @@
+{
+  "name": "r3ne-app",
+  "interface": {
+    "displayName": "R3NE"
+  },
+  "plugins": [
+    {
+      "name": "r3ne",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
