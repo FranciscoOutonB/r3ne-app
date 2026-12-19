@@ -34,6 +34,20 @@ For anything more than 1–2 nodes, use `mcp__r3ne__create_composition` instead 
 
 Index convention in the `connections` array: `targetIndex: -1` means "the Root node". You don't list Root in `nodes`.
 
+### Frames and notes: leave a graph a person can read
+
+The person opens the canvas after you. A graph of 30 unlabelled nodes is unusable to them, however good it renders. So:
+
+- **Over ~10 nodes, every node goes in a frame.** A frame is a titled, coloured box around a part of the scene, with a note. Split by what the part *does*, 3–8 nodes each: "Signals" (LFOs, tempo, audio bands), "Background", "Geometry", "Lighting", "Camera", "Post", "Output". In `create_composition` give each node `"frame": "<title>"` and describe the frames once in `"frames": [{"title", "note", "color"}]`.
+- **The note says what the part does and what to tweak**, in the user's language, one to three sentences: *"Everything that moves comes from here. Change the slow LFO's frequency to speed the whole piece up."* Not a list of the nodes inside.
+- **`comment` on a node** is for the few whose role isn't obvious from the name, or that hold the value worth playing with (*"radius follows the slow LFO"*). It shows under the node. Don't comment every node.
+- **A Post-FX goes in the same frame as the node it applies to.** It is drawn under that node; in another frame, the two boxes overlap (`arrange_graph` warns).
+- Names still matter: `name` every node for what it is in this scene ("Key light – dusk", not "Directional Light 3").
+
+Later edits: `frame_nodes {title, nodes, note, color}` frames existing nodes (a node is in one frame; framing it moves it), `update_frame {frame, title?, note?, color?, add?, remove?}`, `remove_frame` (the nodes stay), and `create_node` takes `frame` / `comment` too. `set_params {"comment": "…"}` writes a node's note. Colours: gray, blue, teal, green, yellow, orange, pink, purple. Frames never change the render. Run `arrange_graph` after reframing: it lays each frame out as a block.
+
+**Reading a big graph:** `get_graph` lists `frames` (title, note, nodes). Read that first, then `get_graph {frame: "<title>"}` returns only that part with the wires that cross its border, instead of the whole graph.
+
 ```json
 {
   "clearFirst": true,
@@ -96,6 +110,7 @@ For real-world parameter values, see `references/3d-pipeline.md`.
 ## 6. Common pitfalls
 
 - **See the result.** `snapshot` returns any node's render as an image (Scene 3D, Root, 2D nodes, Material preview). Use it instead of guessing. `get_node` shows one node's ports, with values parsed.
+- **Frames overlap or a node sits inside the wrong frame**: a frame's box is the bounds of its nodes, so it follows them. Call `arrange_graph`.
 - **Nothing renders**: probably nothing is wired to Root. Call `get_graph` and check the connection list.
 - **Black 3D scene**: no light connected, or `intensity` is 0, or camera looking the wrong way.
 - **Shader compiled but pink screen**: a runtime issue (NaN, divide by zero). Re-check the MSL.
@@ -115,6 +130,16 @@ To make visuals follow a song's structure (not just its spectrum):
 4. Plan looks per section from the analysis (e.g. calm palette in the intro, kaleidoscope on the chorus sections, a flash on every `drop`), using keyframes at the section start times or `section` through a math node.
 
 The analysis is saved in the project, so it plays on older macOS and in R3NE Server too.
+
+## 6c. Animating over time — few keys, not one per frame
+
+Parameters are animated with keyframes on the editor's timeline (`r3ne_set_keyframes` on the `r3ne-timeline` server, or `PUT /api/nodes/{id}/keyframes` on the editor's HTTP API). Each key carries an `interpolation` that shapes the move to the next key, so a move is **two keys**, not a sampled curve.
+
+- **Write the keys a person would set by hand.** A camera push is a start key and an end key with `easeInOut`; a hit is three keys (rest, peak, rest) with `exponentialOut` or `backOut`. Reach for more keys only where the motion changes direction.
+- **Never sample a curve at one key per frame.** A 20 s move at 60 fps written that way is 1,200 keys per parameter: slow to edit, impossible to adjust, and no smoother than two eased keys. The editor answers such a write with a `warning`, and `r3ne_stats` lists the channels under `timeline.denseChannels`.
+- **Continuous or periodic motion is a node, not keys.** Wire a `sineWave` (LFO: waveforms and noise), `tempo` / `beatDivide` (beat-locked phases and pulses), `time` through `math` / `rangeRemap`, or a `songStructure` output into the parameter's port. Keyframe the node's *amount* or *rate* when the motion has to change over the piece.
+- **A curve you can only get by sampling** (a path computed in code, imported tracking data): pass `simplify: 0.01` with the keys. The editor keeps only the keys the curve needs within 1 % of its value span and reports how many it `removed`. Raise it (0.02–0.05) for a looser fit.
+- **Cleaning up a timeline that is already baked**: `r3ne_simplify_keyframes` on each channel `r3ne_stats` reports as dense.
 
 ## 7. When to load the references
 

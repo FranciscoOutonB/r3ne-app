@@ -54,7 +54,7 @@ async function resolveNode(node) {
 const TOOLS = [
   {
     name: "r3ne_stats",
-    description: "Debug/optimization heartbeat: render fps + frame time, node/connection counts, playhead, and connected outputs (Syphon/NDI clients). Use to check the editor is alive and performing.",
+    description: "Debug/optimization heartbeat: render fps + frame time, node/connection counts, playhead, keyframe counts, and connected outputs (Syphon/NDI clients). `timeline.denseChannels` lists channels baked at about one key per frame — thin those with r3ne_simplify_keyframes. Use to check the editor is alive and performing.",
     inputSchema: { type: "object", properties: {} },
     run: () => api("GET", "/api/stats"),
   },
@@ -102,7 +102,7 @@ const TOOLS = [
   },
   {
     name: "r3ne_set_keyframes",
-    description: "Set keyframes on a node's animatable parameter. Each keyframe: {time, value, interpolation?}. interpolation ∈ constant|linear|bezier|easeIn|easeOut|easeInOut|cubicIn|cubicOut|cubicInOut|exponentialIn|exponentialOut|backIn|backOut|elasticOut|bounceOut. `replace` (default true) clears existing keyframes on that parameter first.",
+    description: "Set keyframes on a node's animatable parameter. Each keyframe: {time, value, interpolation?}. interpolation ∈ constant|linear|bezier|easeIn|easeOut|easeInOut|cubicIn|cubicOut|cubicInOut|exponentialIn|exponentialOut|backIn|backOut|elasticOut|bounceOut. `replace` (default true) clears existing keyframes on that parameter first. Write FEW keys and let the interpolation draw the motion: do not sample a curve at one key per frame (the result carries a `warning` when you do). For a curve you can only get by sampling, pass `simplify` (allowed error as a fraction of the curve's value span, e.g. 0.01) and the editor keeps only the keys it needs; the result reports `removed`.",
     inputSchema: {
       type: "object",
       required: ["node", "parameter", "keyframes"],
@@ -110,6 +110,7 @@ const TOOLS = [
         node: { type: "string" },
         parameter: { type: "string" },
         replace: { type: "boolean" },
+        simplify: { type: "number", description: "Thin the resulting curve: allowed error as a fraction of its value span (0.01 = 1%). Only linear keys are removed." },
         keyframes: {
           type: "array",
           items: { type: "object", required: ["time", "value"],
@@ -119,7 +120,33 @@ const TOOLS = [
       },
     },
     run: async (a) => api("PUT", `/api/nodes/${await resolveNode(a.node)}/keyframes`,
-      { parameter: a.parameter, keyframes: a.keyframes, replace: a.replace !== false }),
+      { parameter: a.parameter, keyframes: a.keyframes, replace: a.replace !== false,
+        ...(a.simplify != null ? { simplify: a.simplify } : {}) }),
+  },
+  {
+    name: "r3ne_simplify_keyframes",
+    description: "Thin keyframes that are already in the timeline: drops every linear key the straight line between its neighbours already gives within `tolerance` (a fraction of the curve's value span, default 0.01 = 1%). Eased, constant and bezier keys are kept. For one parameter, or every keyed parameter of the node when `parameter` is omitted. Use on the channels r3ne_stats lists under `timeline.denseChannels`.",
+    inputSchema: {
+      type: "object",
+      required: ["node"],
+      properties: { node: { type: "string" }, parameter: { type: "string" }, tolerance: { type: "number" } },
+    },
+    run: async (a) => {
+      const id = await resolveNode(a.node);
+      let params = a.parameter ? [a.parameter] : null;
+      if (!params) {
+        const tl = await api("GET", "/api/timeline");
+        const track = (tl.tracks || []).find((t) => t.nodeId === id);
+        params = (track?.channels || []).filter((c) => c.keyframes?.length > 2).map((c) => c.parameter);
+      }
+      const out = [];
+      for (const p of params) {
+        const r = await api("PUT", `/api/nodes/${id}/keyframes`,
+          { parameter: p, replace: false, keyframes: [], simplify: a.tolerance ?? 0.01 });
+        out.push({ parameter: r.parameter ?? p, removed: r.removed, total: r.total });
+      }
+      return { nodeId: id, simplified: out };
+    },
   },
   {
     name: "r3ne_clear_keyframes",

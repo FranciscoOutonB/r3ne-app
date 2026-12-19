@@ -92,7 +92,9 @@ Claude should call `mcp__r3ne__health` and respond with the running app's versio
 | `create_shader` | Create a shader node, wait for compilation, return errors if any |
 | `edit_shader` | Edit MSL source on an existing shader; returns compilation result |
 | `get_shader_errors` | Read the compilation state for a shader node |
-| `create_composition` | Atomic batch: create N nodes + M connections in one call |
+| `create_composition` | Atomic batch: create N nodes + M connections in one call (nodes can name a `frame` and carry a `comment`) |
+| `frame_nodes` / `update_frame` / `remove_frame` | Canvas frames: a titled, coloured box with a note around a group of nodes |
+| `arrange_graph` | Tidy the canvas by data flow; each frame is laid out as one block |
 | `get_node` | One node in full: ports with parsed values, transform, Scene 3D / Material / Mesh Loader params |
 | `snapshot` | Return a node's render as an image (optionally an Export-identical offline frame; can save the full-res PNG) |
 | `import_mesh` | Import a .glb/.gltf/.fbx/.obj/.usdz… as a Mesh Loader, wire it into a scene, report parts and bounds |

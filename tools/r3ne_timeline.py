@@ -148,7 +148,7 @@ class R3NE:
                                        for i in range(count)])
 
     # -- keyframes -----------------------------------------------------------
-    def set_keyframes(self, node, parameter, keyframes, interp=None, replace=True):
+    def set_keyframes(self, node, parameter, keyframes, interp=None, replace=True, simplify=None):
         """keyframes: list of (time, value) or {time,value,interpolation}."""
         kfs = []
         for k in keyframes:
@@ -163,7 +163,14 @@ class R3NE:
                     kf["interpolation"] = interp
             kfs.append(kf)
         body = {"parameter": parameter, "keyframes": kfs, "replace": replace}
+        if simplify is not None:   # allowed error, as a fraction of the curve's value span
+            body["simplify"] = simplify
         return self._req("PUT", f"/api/nodes/{self._nid(node)}/keyframes", body)
+
+    def simplify_keyframes(self, node, parameter, tolerance=0.01):
+        """Thin the keys a channel already holds (linear keys only)."""
+        return self._req("PUT", f"/api/nodes/{self._nid(node)}/keyframes",
+                         {"parameter": parameter, "replace": False, "keyframes": [], "simplify": tolerance})
 
     def clear_keyframes(self, node, parameter=None):
         # PUT replace:true with no keyframes, not DELETE …/keyframes: editor builds
@@ -329,6 +336,13 @@ def _main(argv):
     k.add_argument("kf", nargs="+", help="each as time=value")
     k.add_argument("--interp", default="linear", choices=INTERPOLATIONS)
     k.add_argument("--add", action="store_true", help="add (don't replace existing)")
+    k.add_argument("--simplify", type=float, metavar="FRACTION",
+                   help="thin the curve: allowed error as a fraction of its value span (e.g. 0.01)")
+
+    sp = sub.add_parser("simplify", help="thin the keys a channel holds: NAME PARAM [--tolerance F]")
+    sp.add_argument("node")
+    sp.add_argument("parameter")
+    sp.add_argument("--tolerance", type=float, default=0.01)
 
     c = sub.add_parser("clear", help="clear keyframes: NAME [PARAM]")
     c.add_argument("node")
@@ -364,7 +378,10 @@ def _main(argv):
     elif args.cmd == "keyframes":
         kfs = [_parse_pair(x, "=") for x in args.kf]
         print(json.dumps(api.set_keyframes(args.node, args.parameter, kfs,
-                                           interp=args.interp, replace=not args.add)))
+                                           interp=args.interp, replace=not args.add,
+                                           simplify=args.simplify)))
+    elif args.cmd == "simplify":
+        print(json.dumps(api.simplify_keyframes(args.node, args.parameter, args.tolerance)))
     elif args.cmd == "clear":
         print(json.dumps(api.clear_keyframes(args.node, args.parameter)))
     elif args.cmd == "crossfade":

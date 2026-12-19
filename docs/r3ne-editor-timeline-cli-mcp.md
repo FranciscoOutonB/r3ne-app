@@ -23,11 +23,34 @@ New routes (all JSON):
 - `PUT  /api/timeline/settings` — `{duration?, frameRate?}`.
 - `PUT  /api/nodes/{id}/regions` — `{regions:[{start,end}]}` — the in/out points
   (`[]` = always active). Backed by `NodeTimelineTrack.activeRegions`.
-- `PUT  /api/nodes/{id}/keyframes` — `{parameter, keyframes:[{time,value,interpolation?}], replace?}`.
+- `PUT  /api/nodes/{id}/keyframes` — `{parameter, keyframes:[{time,value,interpolation?}], replace?, simplify?}`.
+  The channel is written in one step. `simplify` thins the resulting curve: the allowed
+  error as a fraction of its value span (`0.01` = 1 %; `true` = 0.01). Only linear keys are
+  removed; the result reports `removed`. With `replace:false` and `keyframes:[]` it thins
+  what the channel already holds. A curve written at about one key per frame without
+  `simplify` comes back with a `warning`.
 - `DELETE /api/nodes/{id}/keyframes` — `{parameter?}` (omit = clear all channels).
 - `POST /api/timeline/transport` — `{action: play|pause|stop|seek, time?}` (drives `TimelineModel.shared`).
 - `GET  /api/stats` — heartbeat + render `fps`/`frameTimeMs` + node/conn counts +
   playhead + connected outputs (Syphon/NDI). `GET /api/health` also returns `fps` now.
+  `timeline.keyframes` / `keyedChannels` count the keys; `timeline.denseChannels` lists the
+  channels baked at about one key per frame (≥ 100 keys at ≥ 20 per second).
+
+Canvas frames and node notes (organisation only; they never change the render):
+- `GET  /api/frames` — `{frames:[{id,title,note,color,nodes:[{id,name}]}]}`. `GET /api/graph`
+  carries the same `frames` list, and each node its `frame` (title) and `comment` when set.
+- `POST /api/frames` — `{nodes:[id or unique name], title?, note?, color?, timelineGroup?}`.
+  A node is in one frame: framing it takes it out of its previous one. `color` ∈
+  `gray|blue|teal|green|yellow|orange|pink|purple` (default: the least used).
+  `timelineGroup:true` also groups those nodes' timeline tracks under the title.
+- `PUT  /api/frames/{id or title}` — `{title?, note?, color?, nodes? (replace), add?, remove?, timelineGroup?}`.
+  A frame left with no nodes is removed.
+- `DELETE /api/frames/{id or title}` — the nodes stay.
+- `POST /api/nodes` accepts `frame` (title or id; made if missing) and `comment`;
+  `PUT /api/nodes/{id}/params` accepts `comment` (`""` clears it).
+The frame's box is not stored: the canvas draws it around its nodes. The `r3ne` MCP server
+wraps these as `frame_nodes` / `update_frame` / `remove_frame`, and its `arrange_graph`
+lays each frame out as one block.
 
 `interpolation` ∈ `constant|linear|bezier|easeIn|easeOut|easeInOut|cubicIn|cubicOut|cubicInOut|exponentialIn|exponentialOut|backIn|backOut|elasticOut|bounceOut`.
 
@@ -79,13 +102,13 @@ print(r.stats())
 Helpers: `set_regions/keyframes`, `sequence/tile`, `ramp/hold/pulse/lfo/curve`,
 `fade_in/fade_out/envelope/crossfade/sequence_crossfade`, `beat_regions/every_n_beats/pulse_beats`,
 `Beats(bpm)`, `transport/play/pause/stop/seek`, `health/stats/timeline/graph`.
-CLI: `python3 tools/r3ne_timeline.py {get|graph|settings|regions|keyframes|clear|crossfade|beats}`.
+CLI: `python3 tools/r3ne_timeline.py {get|graph|settings|regions|keyframes|simplify|clear|crossfade|beats}`.
 
 ## Client 2 — MCP server (`mcp-timeline/index.mjs`)
 Dependency-free Node MCP (implements the stdio JSON-RPC by hand). Registered in
 `.mcp.json` as **`r3ne-timeline`** (alongside the existing `r3ne` graph server).
 Tools: `r3ne_stats`, `r3ne_timeline_get`, `r3ne_timeline_settings`, `r3ne_transport`,
-`r3ne_set_regions`, `r3ne_set_keyframes`, `r3ne_clear_keyframes`, `r3ne_crossfade`,
+`r3ne_set_regions`, `r3ne_set_keyframes`, `r3ne_simplify_keyframes`, `r3ne_clear_keyframes`, `r3ne_crossfade`,
 `r3ne_beat_regions`. Accepts a node **id or display name**. `R3NE_API` env overrides
 the base URL. (Restart the Claude session to load a newly-added MCP server.)
 

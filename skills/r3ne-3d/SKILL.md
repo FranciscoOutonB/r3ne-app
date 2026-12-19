@@ -52,6 +52,8 @@ Give every node a descriptive `name` ("Hero Cam 50mm", "Key – Dusk Sun", "Floo
 
 Step y by ~140–160 per node. `import_mesh` places loaders to the left of the scene automatically. You can move nodes later with `set_params {"x":…, "y":…}`.
 
+**Frame the scene once it passes ~10 nodes** (see "Frames and notes" in the `r3ne` skill): `frame_nodes` with a title, a note and the node ids, one frame per part, e.g. "Geometry" (loaders, instancers, groups), "Materials", "Lighting" (sky, key, fill, practicals), "Camera", "Scene + post" (the Scene 3D and its effects together). Write in each note what the part does and the two or three values worth changing ("Key light: rotationYDeg moves the sun; intensity 3–8"). Then `arrange_graph` instead of placing by hand: it lays each frame out as a block, in the order of the data flow.
+
 ## 3. Importing meshes made outside R3NE
 
 `import_mesh` takes an absolute path plus `sceneId`, and optionally `materialId`, `scale`, `zUp`, `recenter`, `position`, `rotationDeg`. It creates the Mesh Loader, wires it to the next free `geo_N`, waits for the load, and returns:

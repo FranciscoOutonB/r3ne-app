@@ -5,3 +5,6 @@ swift-app/
 .DS_Store
 *.profraw
 fm1-r3ne-ctrl/
+fm1-base/
+fm1-ctl/
+fm1-r3ne/

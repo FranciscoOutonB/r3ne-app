@@ -30188,6 +30188,15 @@ async function analyzeSong(params) {
 async function clearGraph() {
   return apiCall("POST", "/api/graph/clear");
 }
+async function createFrame(params) {
+  return apiCall("POST", "/api/frames", params);
+}
+async function updateFrame(frame, params) {
+  return apiCall("PUT", `/api/frames/${encodeURIComponent(frame)}`, params);
+}
+async function removeFrame(frame) {
+  return apiCall("DELETE", `/api/frames/${encodeURIComponent(frame)}`);
+}
 async function snapshot(id) {
   return apiCall("GET", `/api/nodes/${id}/snapshot`);
 }
@@ -30760,6 +30769,137 @@ function computeLayout(nodes, connections, opts = {}) {
   return positions;
 }
 
+// Frames: lay each frame out as a block (its own left-to-right columns), then
+// lay the blocks out by the data flow between them, so the boxes the editor
+// draws around frames (the bounds of their nodes) do not overlap. A node in no
+// frame is a block of one. A Post-FX stays with the node it applies to even if
+// it was put in another frame: effects on one source stack by canvas position,
+// so moving one away would change the render.
+var FRAME_PAD = 22;
+var FRAME_TITLE = 30;
+var FRAME_TITLE_ROOM = 26;
+var FRAME_MIN_W = 220;
+function frameHeader(frame, width) {
+  if (!frame?.note) return FRAME_TITLE;
+  const perLine = Math.max(10, Math.floor((width - 20) / 6));
+  return FRAME_TITLE + Math.min(4, Math.ceil(frame.note.length / perLine)) * 14 + 8;
+}
+function computeFramedLayout(nodes, connections, frames = [], opts = {}) {
+  if (!nodes.some((n) => n.frame)) return computeLayout(nodes, connections, opts);
+  const colGap = opts.columnGap ?? 120;
+  const rowGap = opts.rowGap ?? 40;
+  const ox = opts.originX ?? 0;
+  const oy = opts.originY ?? 0;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const root = nodes.find(isRoot);
+  const fxSource = (n) => {
+    if (!isPostFX(n)) return void 0;
+    const c = connections.find((c2) => c2.targetNodeId === n.id && byId.has(c2.sourceNodeId));
+    const src = c && byId.get(c.sourceNodeId);
+    return src && !isPostFX(src) ? src : void 0;
+  };
+  const keyOf = (n) => {
+    const owner = fxSource(n) ?? n;
+    return owner.frame ? `f:${owner.frame}` : `n:${owner.id}`;
+  };
+  const groups = /* @__PURE__ */ new Map();
+  const groupOf = /* @__PURE__ */ new Map();
+  for (const n of nodes) {
+    const key = keyOf(n);
+    if (!groups.has(key)) groups.set(key, { key, nodes: [], out: /* @__PURE__ */ new Set() });
+    groups.get(key).nodes.push(n);
+    groupOf.set(n.id, groups.get(key));
+  }
+  const footprint = (n) => height(n) + (n.comment ? 30 : 0);
+  for (const g of groups.values()) {
+    const ids = new Set(g.nodes.map((n) => n.id));
+    const inner = connections.filter((c) => ids.has(c.sourceNodeId) && ids.has(c.targetNodeId));
+    const pos = g.nodes.length === 1 ? /* @__PURE__ */ new Map([[g.nodes[0].id, { x: 0, y: 0 }]]) : computeLayout(g.nodes, inner, { columnGap: colGap, rowGap: rowGap + (g.nodes.some((n) => n.comment) ? 30 : 0) });
+    const xs = g.nodes.map((n) => pos.get(n.id).x);
+    const ys = g.nodes.map((n) => pos.get(n.id).y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    g.pos = new Map(g.nodes.map((n) => [n.id, { x: pos.get(n.id).x - minX, y: pos.get(n.id).y - minY }]));
+    const w = Math.max(...g.nodes.map((n) => g.pos.get(n.id).x + (isRoot(n) ? ROOT_SIDE : NODE_W)));
+    const h = Math.max(...g.nodes.map((n) => g.pos.get(n.id).y + footprint(n)));
+    g.framed = g.key.startsWith("f:");
+    if (g.framed) {
+      const boxW = Math.max(w + FRAME_PAD * 2, FRAME_MIN_W);
+      g.left = (boxW - w) / 2;
+      g.top = FRAME_TITLE_ROOM + frameHeader(frames.find((f) => `f:${f.title}` === g.key), boxW) + 8;
+      g.W = boxW;
+      g.H = g.top + h + FRAME_PAD;
+    } else {
+      g.left = 0;
+      g.top = 0;
+      g.W = w;
+      g.H = h;
+    }
+  }
+  for (const c of connections) {
+    const a = groupOf.get(c.sourceNodeId);
+    const b2 = groupOf.get(c.targetNodeId);
+    if (a && b2 && a !== b2) a.out.add(b2);
+  }
+  const rootGroup = root ? groupOf.get(root.id) : void 0;
+  const rank = /* @__PURE__ */ new Map();
+  const visiting = /* @__PURE__ */ new Set();
+  const rankOf = (g) => {
+    if (rank.has(g)) return rank.get(g);
+    if (visiting.has(g)) return 0;
+    visiting.add(g);
+    let r = g === rootGroup ? 0 : 1;
+    for (const d of g.out) r = Math.max(r, rankOf(d) + 1);
+    if (g === rootGroup) r = 0;
+    visiting.delete(g);
+    rank.set(g, r);
+    return r;
+  };
+  for (const g of groups.values()) rankOf(g);
+  const maxRank = Math.max(0, ...rank.values());
+  const columns = Array.from({ length: maxRank + 1 }, () => []);
+  for (const g of groups.values()) columns[maxRank - rank.get(g)].push(g);
+  const colX = [];
+  let x = ox;
+  for (const col of columns) {
+    colX.push(x);
+    if (col.length) x += Math.max(...col.map((g) => g.W)) + colGap;
+  }
+  const meanY = (g) => g.nodes.reduce((sum, n) => sum + (n.position?.y ?? 0), 0) / g.nodes.length;
+  const blockGap = rowGap * 1.5;
+  for (let ci = columns.length - 1; ci >= 0; ci--) {
+    const col = columns[ci];
+    if (!col.length) continue;
+    const targetMid = (g) => {
+      const mids = [...g.out].filter((d) => d.y !== void 0).map((d) => d.y + d.H / 2);
+      return mids.length ? mids.reduce((a, b2) => a + b2, 0) / mids.length : void 0;
+    };
+    col.sort((a, b2) => (targetMid(a) ?? Number.POSITIVE_INFINITY) - (targetMid(b2) ?? Number.POSITIVE_INFINITY) || meanY(a) - meanY(b2) || a.key.localeCompare(b2.key));
+    const total = col.reduce((sum, g) => sum + g.H, 0) + blockGap * (col.length - 1);
+    const mids = col.map(targetMid).filter((v) => v !== void 0);
+    const mid = mids.length ? mids.reduce((a, b2) => a + b2, 0) / mids.length : oy + total / 2;
+    let y = Math.max(oy, mid - total / 2);
+    const width = Math.max(...col.map((g) => g.W));
+    for (const g of col) {
+      g.x = colX[ci] + (width - g.W) / 2;
+      g.y = y;
+      y += g.H + blockGap;
+    }
+  }
+  const positions = /* @__PURE__ */ new Map();
+  for (const g of groups.values()) {
+    for (const n of g.nodes) {
+      const p = g.pos.get(n.id);
+      positions.set(n.id, { x: g.x + g.left + p.x, y: g.y + g.top + p.y });
+    }
+  }
+  if (root && rootGroup.nodes.length === 1) {
+    const feeds = connections.filter((c) => c.targetNodeId === root.id && positions.has(c.sourceNodeId)).map((c) => positions.get(c.sourceNodeId).y + height(byId.get(c.sourceNodeId)) / 2);
+    if (feeds.length) positions.get(root.id).y = Math.max(oy, feeds.reduce((a, b2) => a + b2, 0) / feeds.length - ROOT_SIDE / 2);
+  }
+  return positions;
+}
+
 // src/index.ts
 var server = new McpServer({
   name: "r3ne",
@@ -30779,10 +30919,28 @@ server.tool(
 );
 server.tool(
   "get_graph",
-  "Get the complete state of the current node graph including all nodes, their parameters, connections, and shader sources",
-  async () => {
+  `Get the state of the current node graph: all nodes with their parameters and shader sources, the connections, and the canvas frames (titled groups of nodes with a note). A node in a frame carries "frame": "<title>", a node with a note carries "comment".
+
+In a large graph pass frame: "<title>" to get only that frame's nodes plus the connections that touch them (the nodes at the other end are listed by id and name in "neighbours"). Start from the frames list to find the part you need.`,
+  {
+    frame: external_exports3.string().optional().describe("Only the nodes of this frame (title or id)")
+  },
+  async ({ frame }) => {
     try {
-      const result = await getGraph();
+      let result = await getGraph();
+      if (frame) {
+        const wanted = (result.frames ?? []).find((f) => f.id === frame || f.title.toLowerCase() === frame.toLowerCase());
+        if (!wanted) throw new Error(`No frame '${frame}'. Frames: ${(result.frames ?? []).map((f) => f.title).join(", ") || "none"}`);
+        const ids = new Set(wanted.nodes.map((n) => n.id));
+        const connections = result.connections.filter((c) => ids.has(c.sourceNodeId) || ids.has(c.targetNodeId));
+        const outside = new Set(connections.flatMap((c) => [c.sourceNodeId, c.targetNodeId]).filter((id) => !ids.has(id)));
+        result = {
+          frame: wanted,
+          nodes: result.nodes.filter((n) => ids.has(n.id)),
+          connections,
+          neighbours: result.nodes.filter((n) => outside.has(n.id)).map((n) => ({ id: n.id, name: n.displayName, type: n.type, frame: n.frame }))
+        };
+      }
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (e) {
       return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
@@ -30845,7 +31003,9 @@ Menu params take their index: exposureMode 0 Manual / 1 Physical Camera / 2 Auto
     x: external_exports3.number().optional().describe("X position on canvas"),
     y: external_exports3.number().optional().describe("Y position on canvas"),
     source: external_exports3.string().optional().describe("MSL source (for shader/shader3dMaterial nodes)"),
-    params: external_exports3.string().optional().describe("JSON string of initial parameters (transform/material/settings)")
+    params: external_exports3.string().optional().describe("JSON string of initial parameters (transform/material/settings)"),
+    frame: external_exports3.string().optional().describe("Put the node in the canvas frame with this title (made if there is none yet)"),
+    comment: external_exports3.string().optional().describe("Short note shown under the node on the canvas")
   },
   async (args) => {
     try {
@@ -30916,7 +31076,7 @@ server.tool(
 );
 server.tool(
   "set_params",
-  "Set parameters on an existing node. Parameters vary by node type.",
+  `Set parameters on an existing node. Parameters vary by node type. Every node also takes "x" / "y" (canvas position) and "comment" (a short note shown under the node; "" clears it).`,
   {
     id: external_exports3.string().describe("UUID of the node"),
     params: external_exports3.string().describe("JSON string of parameter key-value pairs")
@@ -31068,7 +31228,9 @@ Each node in the 'nodes' array should have: type, name (optional), x, y (optiona
 Each connection should reference nodes by their array index (0-based): sourceIndex, sourcePort, targetIndex, targetPort.
 Use targetIndex: -1 to connect to the Root/Output node.
 
-By default the nodes are arranged automatically (data flows left to right, Root alone in the right-most column, Post-FX stacked under their source), so x/y can be omitted. Pass arrange: false to keep the x/y you give.`,
+By default the nodes are arranged automatically (data flows left to right, Root alone in the right-most column, Post-FX stacked under their source), so x/y can be omitted. Pass arrange: false to keep the x/y you give.
+
+For anything over ~10 nodes, give each node a 'frame' (the part of the scene it belongs to: "Lighting", "Geometry", "Post", "Signals") and describe the frames in 'frames' (a note saying what the part does and what to tweak). Frames are drawn as titled boxes on the canvas and each is laid out as one block. Put a Post-FX in the same frame as the node it applies to. A 'comment' on a node shows under it: use it for the few nodes whose role is not obvious.`,
   {
     arrange: external_exports3.boolean().optional().describe("Auto-arrange the nodes left\u2192right with Root on the right (default: true)"),
     clearFirst: external_exports3.boolean().optional().describe("Clear existing graph before creating (default: false)"),
@@ -31078,8 +31240,15 @@ By default the nodes are arranged automatically (data flows left to right, Root 
       x: external_exports3.number().optional(),
       y: external_exports3.number().optional(),
       source: external_exports3.string().optional(),
-      params: external_exports3.string().optional()
+      params: external_exports3.string().optional(),
+      frame: external_exports3.string().optional().describe("Title of the canvas frame this node belongs to"),
+      comment: external_exports3.string().optional().describe("Short note shown under the node")
     })).describe("Array of nodes to create"),
+    frames: external_exports3.array(external_exports3.object({
+      title: external_exports3.string().describe("A frame title used by the nodes"),
+      note: external_exports3.string().optional().describe("What this part of the graph does / what to tweak"),
+      color: external_exports3.string().optional().describe("gray | blue | teal | green | yellow | orange | pink | purple")
+    })).optional().describe("Notes and colours for the frames the nodes name"),
     connections: external_exports3.array(external_exports3.object({
       sourceIndex: external_exports3.number().describe("Index into the nodes array for source"),
       sourcePort: external_exports3.string(),
@@ -31087,7 +31256,7 @@ By default the nodes are arranged automatically (data flows left to right, Root 
       targetPort: external_exports3.string()
     })).describe("Array of connections to make")
   },
-  async ({ arrange, clearFirst, nodes: nodeSpecs, connections: connSpecs }) => {
+  async ({ arrange, clearFirst, nodes: nodeSpecs, connections: connSpecs, frames: frameSpecs }) => {
     try {
       if (clearFirst) {
         await clearGraph();
@@ -31109,6 +31278,10 @@ By default the nodes are arranged automatically (data flows left to right, Root 
         const node = await createNode(createSpec);
         createdNodes.push(node);
       }
+      for (const f of frameSpecs ?? []) {
+        if (!nodeSpecs.some((n) => n.frame === f.title)) continue;
+        await updateFrame(f.title, { note: f.note, color: f.color });
+      }
       await new Promise((resolve) => setTimeout(resolve, 300));
       if (arrange !== false) {
         const idOf = (i) => i === -1 ? rootNode.id : createdNodes[i]?.id;
@@ -31122,7 +31295,7 @@ By default the nodes are arranged automatically (data flows left to right, Root 
         const current = await getGraph();
         const specY = new Map(createdNodes.map((n, i) => [n.id, nodeSpecs[i]?.y ?? i]));
         const nodes = current.nodes.map((n) => specY.has(n.id) ? { ...n, position: { x: n.position?.x ?? 0, y: specY.get(n.id) } } : n);
-        await applyLayout(nodes, [...current.connections, ...planned]);
+        await applyLayout(nodes, [...current.connections, ...planned], current.frames);
       }
       const createdConns = [];
       for (const conn of connSpecs) {
@@ -31178,8 +31351,21 @@ By default the nodes are arranged automatically (data flows left to right, Root 
     }
   }
 );
-async function applyLayout(nodes, connections) {
-  const positions = computeLayout(nodes, connections);
+function strayEffects(nodes, connections) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out = [];
+  for (const n of nodes) {
+    if (!isPostFX(n)) continue;
+    const c = connections.find((c2) => c2.targetNodeId === n.id && byId.has(c2.sourceNodeId));
+    const src = c && byId.get(c.sourceNodeId);
+    if (src && !isPostFX(src) && (n.frame ?? "") !== (src.frame ?? "")) {
+      out.push(`'${n.displayName}' is a Post-FX on '${src.displayName}' and stays under it, but they are in different frames (${n.frame || "none"} / ${src.frame || "none"}): put the effect in its source's frame, or the frame boxes overlap.`);
+    }
+  }
+  return out;
+}
+async function applyLayout(nodes, connections, frames = []) {
+  const positions = computeFramedLayout(nodes, connections, frames);
   for (const [id, p] of positions) {
     await setParams(id, { x: Math.round(p.x), y: Math.round(p.y) });
   }
@@ -31187,13 +31373,14 @@ async function applyLayout(nodes, connections) {
 }
 server.tool(
   "arrange_graph",
-  `Tidy the whole canvas: lay the graph out left to right in columns by data flow, with the Root/Output node alone in the right-most column. Post-FX effects are stacked under the node they apply to, keeping their order (their top-to-bottom order is the effect stack order). Call it after building or editing a graph by hand.`,
+  `Tidy the whole canvas: lay the graph out left to right in columns by data flow, with the Root/Output node alone in the right-most column. Post-FX effects are stacked under the node they apply to, keeping their order (their top-to-bottom order is the effect stack order). When the graph has frames, each frame is laid out as one block and the blocks follow the data flow, so the frames do not overlap (keep a Post-FX in the same frame as the node it applies to). Call it after building or editing a graph by hand, and after frame_nodes.`,
   {},
   async () => {
     try {
       const graph = await getGraph();
-      const moved = await applyLayout(graph.nodes, graph.connections);
-      return { content: [{ type: "text", text: JSON.stringify({ arranged: moved }, null, 2) }] };
+      const moved = await applyLayout(graph.nodes, graph.connections, graph.frames);
+      const warnings = (graph.frames ?? []).length ? strayEffects(graph.nodes, graph.connections) : [];
+      return { content: [{ type: "text", text: JSON.stringify({ arranged: moved, frames: (graph.frames ?? []).length, ...warnings.length ? { warnings } : {} }, null, 2) }] };
     } catch (e) {
       return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
     }
@@ -31215,6 +31402,62 @@ applyToTimeline: also set the timeline's length, BPM, first downbeat and meter, 
   async ({ path, applyToTimeline, nodeId, full }) => {
     try {
       const result = await analyzeSong({ path, applyToTimeline, nodeId, full });
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (e) {
+      return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
+    }
+  }
+);
+server.tool(
+  "frame_nodes",
+  `Group nodes in a canvas frame: a titled, coloured box drawn around them with a note. Frames only organise the canvas (they never change the render) and are how a large graph stays readable for the person who opens it: one frame per part of the scene, with a note that says what the part does and which parameters to tweak.
+
+A node is in one frame at a time: framing it takes it out of its previous frame. The box always wraps the frame's nodes, so there is nothing to size; call arrange_graph afterwards so the frames do not overlap. timelineGroup: also group those nodes' tracks in the timeline under the same title.`,
+  {
+    title: external_exports3.string().describe("Short title, e.g. 'Lighting'"),
+    nodes: external_exports3.array(external_exports3.string()).describe("Node ids (or exact, unique display names)"),
+    note: external_exports3.string().optional().describe("What this part does / what to tweak (1-3 sentences)"),
+    color: external_exports3.string().optional().describe("gray | blue | teal | green | yellow | orange | pink | purple (default: the least used)"),
+    timelineGroup: external_exports3.boolean().optional().describe("Also group these nodes' timeline tracks (default false)")
+  },
+  async (args) => {
+    try {
+      const result = await createFrame(args);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (e) {
+      return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
+    }
+  }
+);
+server.tool(
+  "update_frame",
+  "Change a canvas frame: its title, note or colour, or its nodes (add / remove). A frame left with no nodes is removed.",
+  {
+    frame: external_exports3.string().describe("The frame's title or id"),
+    title: external_exports3.string().optional(),
+    note: external_exports3.string().optional(),
+    color: external_exports3.string().optional().describe("gray | blue | teal | green | yellow | orange | pink | purple"),
+    add: external_exports3.array(external_exports3.string()).optional().describe("Node ids or names to add"),
+    remove: external_exports3.array(external_exports3.string()).optional().describe("Node ids or names to take out")
+  },
+  async ({ frame, ...changes }) => {
+    try {
+      const result = await updateFrame(frame, changes);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (e) {
+      return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
+    }
+  }
+);
+server.tool(
+  "remove_frame",
+  "Remove a canvas frame. Its nodes stay where they are.",
+  {
+    frame: external_exports3.string().describe("The frame's title or id")
+  },
+  async ({ frame }) => {
+    try {
+      const result = await removeFrame(frame);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (e) {
       return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
