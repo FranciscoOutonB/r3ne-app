@@ -6,6 +6,7 @@ Drive [R3NE](https://r3ne.app) (a node-based real-time VFX engine for macOS) fro
 - **`r3ne-timeline` MCP server** — edit timeline regions and keyframes (`R3NE_API` overrides the local URL).
 - **`r3ne` Skill** — teaches the assistant the engine's mental model, MSL `@input` annotations, the 3D pipeline (Scene3D / Root composer), and common pitfalls. Auto-loads when you mention R3NE / VJ / shader / 3D scene.
 - **`r3ne-3d` Skill** — the 3D scene workflow: plan → skeleton → block-in → lighting → materials → camera → post, verifying each step with `snapshot`; importing meshes made in Blender (headless template script or the Blender MCP) or procedurally (stdlib glTF writer); look recipes, gotchas, and performance budgets for M3/M4/M5.
+- **`r3ne-particles` Skill** — GPU particle systems: emitter → forces → renderers, in 2D or inside a Scene 3D; a logo or model that forms and dissolves, trails, beat-locked bursts; four tested recipes and the full port reference.
 
 ## Prerequisites
 
@@ -115,6 +116,9 @@ r3ne-app/
 │   └── references/
 │       ├── 3d-pipeline.md
 │       └── shader-patterns.md
+├── skills/r3ne-particles/
+│   ├── SKILL.md             # particle chains: emitters, forces, renderers
+│   └── references/          # nodes (every port and menu), recipes
 ├── skills/r3ne-3d/
 │   ├── SKILL.md             # 3D scene workflow + mesh import
 │   ├── references/          # mesh-import, look-recipes, gotchas, performance
@@ -127,6 +131,7 @@ r3ne-app/
 
 ## Changelog
 
+- **0.3.7** — New `r3ne-particles` skill (emitter → forces → renderers, 2D and Scene 3D, form / dissolve, trails, beat bursts; port reference and four tested recipes). MCP and skills: frames and notes on the canvas (`frame_nodes`, `update_frame`, `remove_frame`), frame-aware `arrange_graph`, `simplify` on keyframe writes and `r3ne_simplify_keyframes`.
 - **0.3.3** — `r3ne-3d` skill: Mapping Cameras 3D rig (`rigPosition*`/`rigRotation*`, one transform over every view) and screen map (views projected onto a custom screen mesh in its UV layout → `screenMap`, LED tunnel worked example + OBJ pixel-map sketch). Needs R3NE main c318e45 or later.
 - **0.3.2** — `r3ne-3d` skill: projection mapping with Mapping Cameras 3D (multi-view routing, projector lens options, edge blending) — new `references/mapping.md`. Needs R3NE main e55e013 or later.
 - **0.3.1** — `r3ne-3d` skill: Scene 3D quality presets (Auto per GPU) and the live budget table, Camera Switch 3D (Cut / Blend / Mix), Group 3D, Instancer Scatter (Area / Surface) + grid `countX`/`countZ` / `pivot`, gizmo keys, measured Instancer CPU cost (~10 µs per copy). Needs an R3NE build from main 75f5b35 or later.

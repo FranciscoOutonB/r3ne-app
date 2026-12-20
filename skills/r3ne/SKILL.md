@@ -144,6 +144,7 @@ Parameters are animated with keyframes on the editor's timeline (`r3ne_set_keyfr
 ## 7. When to load the references
 
 - Composing a 3D scene, importing meshes, lighting/camera/post → use the **`r3ne-3d`** skill.
+- Particles of any kind (dust, sparks, trails, a vortex, a logo that forms or explodes, beat bursts) → use the **`r3ne-particles`** skill.
 - Writing a `pbrMaterial`, or wiring basics of the 3D node types → load `references/3d-pipeline.md`.
 - Writing a non-trivial 2D shader (tracing/feedback/multi-tap) → load `references/shader-patterns.md`.
 - Don't load references for one-shot tasks like "set the bloom intensity to 0.7".
