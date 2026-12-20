@@ -110,6 +110,7 @@ For real-world parameter values, see `references/3d-pipeline.md`.
 ## 6. Common pitfalls
 
 - **See the result.** `snapshot` returns any node's render as an image (Scene 3D, Root, 2D nodes, Material preview). Use it instead of guessing. `get_node` shows one node's ports, with values parsed.
+- **Export a video.** `render {path, start?, end?, fps?, width?, height?, codec?}` exports the Root output offline and returns at once; poll `render_status` (state, progress, `etaSeconds`) until `done` or `failed`, and stop one you started with `render_cancel`. The app shows a banner with progress while it runs. During an export the live view is paused: `health` says `rendering: true`, fps reads 0 and snapshots are stale. Leave an export alone when its `source` is `app`: the user started it. Needs R3NE 0.10.0.
 - **Frames overlap or a node sits inside the wrong frame**: a frame's box is the bounds of its nodes, so it follows them. Call `arrange_graph`.
 - **Nothing renders**: probably nothing is wired to Root. Call `get_graph` and check the connection list.
 - **Black 3D scene**: no light connected, or `intensity` is 0, or camera looking the wrong way.

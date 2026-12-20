@@ -131,7 +131,7 @@ r3ne-app/
 
 ## Changelog
 
-- **0.3.7** — New `r3ne-particles` skill (emitter → forces → renderers, 2D and Scene 3D, form / dissolve, trails, beat bursts; port reference and four tested recipes). MCP and skills: frames and notes on the canvas (`frame_nodes`, `update_frame`, `remove_frame`), frame-aware `arrange_graph`, `simplify` on keyframe writes and `r3ne_simplify_keyframes`.
+- **0.3.7** — New `r3ne-particles` skill (emitter → forces → renderers, 2D and Scene 3D, form / dissolve, trails, beat bursts; port reference and four tested recipes). MCP and skills: frames and notes on the canvas (`frame_nodes`, `update_frame`, `remove_frame`), frame-aware `arrange_graph`, `simplify` on keyframe writes and `r3ne_simplify_keyframes`. Video export from agents: `render`, `render_status`, `render_cancel`.
 - **0.3.3** — `r3ne-3d` skill: Mapping Cameras 3D rig (`rigPosition*`/`rigRotation*`, one transform over every view) and screen map (views projected onto a custom screen mesh in its UV layout → `screenMap`, LED tunnel worked example + OBJ pixel-map sketch). Needs R3NE main c318e45 or later.
 - **0.3.2** — `r3ne-3d` skill: projection mapping with Mapping Cameras 3D (multi-view routing, projector lens options, edge blending) — new `references/mapping.md`. Needs R3NE main e55e013 or later.
 - **0.3.1** — `r3ne-3d` skill: Scene 3D quality presets (Auto per GPU) and the live budget table, Camera Switch 3D (Cut / Blend / Mix), Group 3D, Instancer Scatter (Area / Surface) + grid `countX`/`countZ` / `pivot`, gizmo keys, measured Instancer CPU cost (~10 µs per copy). Needs an R3NE build from main 75f5b35 or later.
