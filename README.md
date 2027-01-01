@@ -2,8 +2,9 @@
 
 Drive [R3NE](https://r3ne.app) (a node-based real-time VFX engine for macOS) from a local session. The plugin bundles:
 
-- **`r3ne` MCP server** — 22 tools for creating shaders, building 3D scenes, importing meshes, wiring nodes, seeing renders (`snapshot`), and saving projects. Talks to the running R3NE.app via `http://127.0.0.1:19780` (`R3NE_API_PORT` / `R3NE_API_BASE` env override).
+- **`r3ne` MCP server** — tools for creating shaders, building 3D scenes, importing meshes, wiring nodes, seeing renders (`snapshot`), and saving projects. Talks to the running R3NE.app via `http://127.0.0.1:19780` (`R3NE_API_PORT` / `R3NE_API_BASE` env override).
 - **`r3ne-timeline` MCP server** — edit timeline regions and keyframes (`R3NE_API` overrides the local URL).
+- **Updates with the app** — from R3NE 0.10.2 both servers travel inside R3NE.app. The plugin starts the newest copy it finds: the app's (in `/Applications` or `~/Applications`) or its own. Update R3NE, open a new session, and the tools are up to date. Skills still come with the plugin; `health` says when they are behind.
 - **`r3ne` Skill** — teaches the assistant the engine's mental model, MSL `@input` annotations, the 3D pipeline (Scene3D / Root composer), and common pitfalls. Auto-loads when you mention R3NE / VJ / shader / 3D scene.
 - **`r3ne-3d` Skill** — the 3D scene workflow: plan → skeleton → block-in → lighting → materials → camera → post, verifying each step with `snapshot`; importing meshes made in Blender (headless template script or the Blender MCP) or procedurally (stdlib glTF writer); look recipes, gotchas, and performance budgets for M3/M4/M5.
 - **`r3ne-particles` Skill** — GPU particle systems: emitter → forces → renderers, in 2D or inside a Scene 3D; a logo or model that forms and dissolves, trails, beat-locked bursts; four tested recipes and the full port reference.
@@ -80,7 +81,7 @@ Claude should call `mcp__r3ne__health` and respond with the running app's versio
 
 | Tool | What it does |
 |---|---|
-| `health` | Ping the embedded API to check the app is up |
+| `health` | Check the app is up; reports the versions of the app, the tools and the plugin |
 | `get_graph` | Dump the full graph — nodes, connections, params, shader source |
 | `list_node_types` | All registerable types from `NodeFactory`, grouped by category |
 | `list_presets` | Built-in shader templates with their MSL source |
@@ -128,14 +129,30 @@ r3ne-app/
 │   ├── SKILL.md             # 3D scene workflow + mesh import
 │   ├── references/          # mesh-import, look-recipes, gotchas, performance
 │   └── scripts/             # blender_export_glb.py (Blender headless), gltf_writer.py (stdlib GLB)
-└── mcp-server/
-    ├── package.json
-    └── dist/
-        └── index.mjs        # esbuild bundle (~1 MB, all deps inlined)
+├── mcp-server/
+│   ├── launch.mjs           # picks the newest server: R3NE.app's or the plugin's
+│   └── dist/
+│       ├── index.mjs        # entry point of `r3ne`
+│       ├── r3ne.mjs         # esbuild bundle (~1 MB, all deps inlined)
+│       └── r3ne-timeline.mjs
+└── mcp-timeline/
+    └── index.mjs            # entry point of `r3ne-timeline`
 ```
+
+## Updating
+
+Tools update with R3NE.app. For new skills, update the plugin:
+
+```
+/plugin marketplace update r3ne-app
+/plugin update r3ne@r3ne-app
+```
+
+In Codex: `codex plugin marketplace upgrade r3ne-app`, then `codex plugin add r3ne@r3ne-app`.
 
 ## Changelog
 
+- **0.10.2** — The servers now travel inside R3NE.app and update with it; the plugin takes the app's version number. Menus and switches by name in `get_node` / `set_params`. Skills: blend modes on planes, options by name. Blend modes and options need R3NE 0.10.2.
 - **0.3.8** — For R3NE 0.10.1: `frame_subject`, `contact_sheet`, `publish_params` and `profile`. `r3ne-3d` skill: new `references/living-geometry.md` (flowers and anything made of copies that open, bend or ripple). The four tools need R3NE 0.10.1 or later; the rest works as before.
 - **0.3.7** — New `r3ne-particles` skill (emitter → forces → renderers, 2D and Scene 3D, form / dissolve, trails, beat bursts; port reference and four tested recipes). MCP and skills: frames and notes on the canvas (`frame_nodes`, `update_frame`, `remove_frame`), frame-aware `arrange_graph`, `simplify` on keyframe writes and `r3ne_simplify_keyframes`. Video export from agents: `render`, `render_status`, `render_cancel`.
 - **0.3.3** — `r3ne-3d` skill: Mapping Cameras 3D rig (`rigPosition*`/`rigRotation*`, one transform over every view) and screen map (views projected onto a custom screen mesh in its UV layout → `screenMap`, LED tunnel worked example + OBJ pixel-map sketch). Needs R3NE main c318e45 or later.
@@ -146,4 +163,4 @@ r3ne-app/
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The MCP server source is maintained privately; only the bundled output (`mcp-server/dist/index.mjs`) is distributed here.
+MIT — see [LICENSE](LICENSE). The MCP server source is maintained privately; only the bundled output (`mcp-server/dist`) is distributed here.

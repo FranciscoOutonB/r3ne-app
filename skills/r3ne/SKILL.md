@@ -115,7 +115,9 @@ For real-world parameter values, see `references/3d-pipeline.md`.
 - **Nothing renders**: probably nothing is wired to Root. Call `get_graph` and check the connection list.
 - **Black 3D scene**: no light connected, or `intensity` is 0, or camera looking the wrong way.
 - **Shader compiled but pink screen**: a runtime issue (NaN, divide by zero). Re-check the MSL.
-- **`set_params` did nothing**: parameter name probably doesn't match a port. Call `get_graph` and inspect that node's `inputs` list.
+- **`set_params` did nothing**: the name probably doesn't match. `get_node` lists the input ports and, under `options`, the menus (with their choices) and switches: `{"operation": "max"}`, `{"waveform": "White Noise"}`. Values the app couldn't use come back in `warnings`.
+- **A value is higher than expected**: a connected number or color port adds its own typed value to what comes in. Set it to 0 when only the cable should count.
+- **`health` returns `pluginUpdate`**: R3NE was updated and these skills are older than the app. Tell the user once, with the command it gives, and carry on.
 - **Disconnected MCP**: if every tool errors with "fetch failed", the app isn't running. Don't retry — tell the user.
 - **Connecting two `texture` nodes to the same input**: the older connection is auto-removed. That's intentional, not an error.
 - **Cycle**: rejected with `cycleDetected`. Restructure.
