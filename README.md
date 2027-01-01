@@ -100,6 +100,11 @@ Claude should call `mcp__r3ne__health` and respond with the running app's versio
 | `snapshot` | Return a node's render as an image (optionally an Export-identical offline frame; can save the full-res PNG) |
 | `import_mesh` | Import a .glb/.gltf/.fbx/.obj/.usdz… as a Mesh Loader, wire it into a scene, report parts and bounds |
 | `look_at` | Aim a camera or light from an eye point at a target (optionally set focus distance) |
+| `frame_subject` | Move a camera until a subject fills the part of the frame you ask for, where you ask for it |
+| `contact_sheet` | Up to 16 labelled frames in one image: moments of the timeline, or one param at several values |
+| `publish_params` | Publish params as knobs for R3NE Server, the Resolume plugin and remotes |
+| `profile` | GPU and CPU cost of every node, most expensive first |
+| `render` / `render_status` / `render_cancel` | Export the Root output to a video file and follow it |
 | `save_project` | Save the graph to a new .r3d (refuses to overwrite unless asked) |
 | `open_project` | Open a .r3d (replaces the current graph) |
 
@@ -131,6 +136,7 @@ r3ne-app/
 
 ## Changelog
 
+- **0.3.8** — For R3NE 0.10.1: `frame_subject`, `contact_sheet`, `publish_params` and `profile`. `r3ne-3d` skill: new `references/living-geometry.md` (flowers and anything made of copies that open, bend or ripple). The four tools need R3NE 0.10.1 or later; the rest works as before.
 - **0.3.7** — New `r3ne-particles` skill (emitter → forces → renderers, 2D and Scene 3D, form / dissolve, trails, beat bursts; port reference and four tested recipes). MCP and skills: frames and notes on the canvas (`frame_nodes`, `update_frame`, `remove_frame`), frame-aware `arrange_graph`, `simplify` on keyframe writes and `r3ne_simplify_keyframes`. Video export from agents: `render`, `render_status`, `render_cancel`.
 - **0.3.3** — `r3ne-3d` skill: Mapping Cameras 3D rig (`rigPosition*`/`rigRotation*`, one transform over every view) and screen map (views projected onto a custom screen mesh in its UV layout → `screenMap`, LED tunnel worked example + OBJ pixel-map sketch). Needs R3NE main c318e45 or later.
 - **0.3.2** — `r3ne-3d` skill: projection mapping with Mapping Cameras 3D (multi-view routing, projector lens options, edge blending) — new `references/mapping.md`. Needs R3NE main e55e013 or later.

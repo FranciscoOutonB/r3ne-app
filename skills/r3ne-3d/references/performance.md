@@ -4,6 +4,7 @@ The measurements come from the development machine, an **M5 Max (40-core GPU)** 
 
 ## Measure, don't guess
 
+- `profile {seconds: 2}` (R3NE 0.10.1 or later) times every node and every Scene 3D pass, most expensive first. Start there. The app runs slower while it measures, so never during a live show.
 - `R3NE_S3D_PROFILE=1` (env var at launch) adds per-pass GPU timings to the Scene 3D's `params.gpuTimings` (`get_node`). `params.cpuEncodeMs` is the CPU encode time per frame.
 - `GET /api/stats` (or `health`) shows live fps and frame time.
 - `snapshot offline:true` returns `offlineFrame.gpuMs` for one full frame. The end-to-end test scene (sky + volumetric fog + DOF + area/point lights + 3 meshes + 9 instanced copies, 1080p) took ~4–7.5 ms GPU on the M5 Max.

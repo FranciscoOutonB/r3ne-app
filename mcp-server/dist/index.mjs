@@ -30194,6 +30194,15 @@ async function snapshot(id) {
 async function offlineFrame(id) {
   return apiCall("POST", `/api/nodes/${id}/offline-frame`);
 }
+async function frameSubject(id, body) {
+  return apiCall("POST", `/api/nodes/${id}/frame-subject`, body);
+}
+async function contactSheet(body) {
+  return apiCall("POST", "/api/sheet", body);
+}
+async function publishParams(id, params, published) {
+  return apiCall("PUT", `/api/nodes/${id}/publish`, { params, published });
+}
 async function saveProject(path) {
   return apiCall("POST", "/api/project/save", { path });
 }
@@ -30208,6 +30217,12 @@ async function renderStatus() {
 }
 async function cancelRender() {
   return apiCall("DELETE", "/api/render");
+}
+async function startProfile(seconds) {
+  return apiCall("POST", "/api/profile", { seconds });
+}
+async function getProfile() {
+  return apiCall("GET", "/api/profile");
 }
 
 // src/tools3d.ts
@@ -30226,7 +30241,7 @@ var fail = (msg) => ({ content: [{ type: "text", text: `Error: ${msg}` }], isErr
 function explain(e, feature) {
   const m = e.message ?? String(e);
   if (/Not found: (GET|POST|PUT)/.test(m)) {
-    return `${m} \u2014 this R3NE build has no ${feature} route (needs the render-3d branch build or newer).`;
+    return `${m} \u2014 this version of R3NE does not have ${feature}. Ask the user to update the app (r3ne.app/download).`;
   }
   return m;
 }
@@ -30593,7 +30608,8 @@ eye defaults to the node's current position). R3NE convention: forward = -Z; rot
 camera3d, spot / directional / area lights (a directional light's position doesn't matter, only the
 direction eye\u2192target). Returns the angles (degrees) and the eye\u2192target distance; with
 setFocus: true on a camera it also sets focusDistance to that distance (physical DOF).
-For the Sky node's sun use its azimuth/elevation params instead.`,
+For the Sky node's sun use its azimuth/elevation params instead. To frame an object by how much of the
+picture it fills and where it sits, use frame_subject.`,
     {
       id: external_exports3.string().describe("Camera / light node UUID"),
       target: vec3.describe("Point to look at [x, y, z]"),
@@ -30643,6 +30659,104 @@ For the Sky node's sun use its azimuth/elevation params instead.`,
         return text(out);
       } catch (e) {
         return fail(e.message);
+      }
+    }
+  );
+  server2.tool(
+    "frame_subject",
+    `Compose a shot in words: "the flower on the right, filling 60 % of the picture, camera a bit above".
+Moves a Camera 3D until the outline of the subject (its real vertices, after instancers and modifiers)
+covers 'fill' of the frame with its centre at x, y. The camera slides, it does not turn, to place the
+subject off-centre, so the subject keeps the same perspective. For a point in space use look_at.
+- target: node(s) to frame; default everything the scene draws. Pick the last node of a chain (the one
+  wired to the scene, or a modifier in it).
+- fill: 0.6 = 60 % of the frame, measured on the tighter side (fit "auto"), or on "width" / "height".
+- x, y: where the subject's centre goes, 0\u20261 from the top left (0.5, 0.5 = centre; x 0.67 = right third).
+- azimuth / elevation (degrees): the side the camera looks from. azimuth 0 = from +Z (front), 90 = from +X;
+  elevation 30 = from 30\xB0 above. Default: the camera's current direction.
+- focus: true = focus on the subject; or a node id (e.g. the flower's centre) to focus on that.
+Returns the camera's eye, angles, and 'subject': where the outline lands (0\u20261). It frames the subject as
+drawn in the last frame: for a subject that moves, put the playhead at the moment that matters first.`,
+    {
+      id: external_exports3.string().describe("Camera 3D node UUID"),
+      target: external_exports3.union([external_exports3.string(), external_exports3.array(external_exports3.string())]).optional().describe("Node UUID(s) to frame (default: the whole scene)"),
+      fill: external_exports3.number().min(0.02).max(4).optional().describe("Part of the frame the subject covers (default 0.6)"),
+      fit: external_exports3.enum(["auto", "width", "height"]).optional().describe("Which side 'fill' measures (default auto)"),
+      x: external_exports3.number().min(-1).max(2).optional().describe("Subject centre, 0 left \u2026 1 right (default 0.5)"),
+      y: external_exports3.number().min(-1).max(2).optional().describe("Subject centre, 0 top \u2026 1 bottom (default 0.5)"),
+      azimuth: external_exports3.number().optional().describe("Side the camera is on, degrees (0 front, 90 right)"),
+      elevation: external_exports3.number().min(-90).max(90).optional().describe("Camera height angle, degrees (30 = from above)"),
+      focus: external_exports3.union([external_exports3.boolean(), external_exports3.string()]).optional().describe("true, or the UUID of the node to focus on"),
+      scene: external_exports3.string().optional().describe("Scene 3D UUID, only if the camera isn't wired to one")
+    },
+    async ({ id, ...body }) => {
+      try {
+        return text(await frameSubject(id, body));
+      } catch (e) {
+        return fail(explain(e, "frame-subject"));
+      }
+    }
+  );
+  server2.tool(
+    "contact_sheet",
+    `SEE a move or a range in ONE image: up to 16 labelled frames, drawn the way Export draws them.
+- times: [0, 1, 2, 4] (seconds) shows the project at those moments (keyframes, regions, video, sound).
+- node + param + values shows the same moment with one param at several values: the way to pick a value,
+  or to check that a knob works along its whole travel.
+The playhead and the param go back to where they were. id: the Scene 3D (default: the Root's final image).
+Anything that accumulates (particles, feedback, autoRotate) is not simulated between moments: for those,
+render a clip instead. settle: extra passes per frame for looks that need a few to converge (ray tracing).`,
+    {
+      id: external_exports3.string().optional().describe("Scene 3D, 2D node or Root UUID (default Root)"),
+      times: external_exports3.array(external_exports3.number().min(0)).min(1).max(16).optional().describe("Moments in seconds"),
+      node: external_exports3.string().optional().describe("UUID of the node whose param varies"),
+      param: external_exports3.string().optional().describe("Param name on that node"),
+      values: external_exports3.array(external_exports3.number()).min(1).max(16).optional().describe("Values for that param"),
+      columns: external_exports3.number().int().min(1).max(16).optional().describe("Default: about square"),
+      cellWidth: external_exports3.number().int().min(96).max(1920).optional().describe("Pixels per frame (default 480)"),
+      settle: external_exports3.number().int().min(0).max(60).optional().describe("Extra passes per frame (default 0)"),
+      savePath: external_exports3.string().optional().describe("Absolute .png path to also save the sheet")
+    },
+    async ({ savePath, ...body }) => {
+      try {
+        if (savePath && (!isAbsolute(savePath) || extname(savePath).toLowerCase() !== ".png")) {
+          return fail("savePath must be an absolute .png path");
+        }
+        const { png, ...sheet } = await contactSheet(body);
+        const info = { ...sheet };
+        if (savePath) {
+          await mkdir(dirname(savePath), { recursive: true });
+          await writeFile(savePath, Buffer.from(png, "base64"));
+          info.savedTo = savePath;
+        }
+        const enc = await encodeForModel(png, sheet.width, 1600, "jpeg", 85);
+        return {
+          content: [
+            { type: "image", data: enc.data, mimeType: enc.mimeType },
+            { type: "text", text: JSON.stringify(info, null, 2) }
+          ]
+        };
+      } catch (e) {
+        return fail(explain(e, "sheet"));
+      }
+    }
+  );
+  server2.tool(
+    "publish_params",
+    `Turn params into knobs for the performer (the antenna in the inspector): they show up in R3NE Server's
+Live panel, in the Resolume plugin and in remotes, under the node's name. Publish the few that change the
+look, and give the node the name the performer should read ("Open", "Light"). published: false removes them.
+Test each one along its travel with contact_sheet first. get_node lists what is 'published'.`,
+    {
+      id: external_exports3.string().describe("Node UUID"),
+      params: external_exports3.array(external_exports3.string()).min(1).describe("Param names, as get_node shows them"),
+      published: external_exports3.boolean().optional().describe("false = take them off (default true)")
+    },
+    async ({ id, params, published }) => {
+      try {
+        return text(await publishParams(id, params, published ?? true));
+      } catch (e) {
+        return fail(explain(e, "publish"));
       }
     }
   );
@@ -30707,6 +30821,26 @@ started (render_status source "api") unless the user asks.`,
         return text(await cancelRender());
       } catch (e) {
         return fail(explain(e, "render"));
+      }
+    }
+  );
+  server2.tool(
+    "profile",
+    `What does each node cost per frame? Times every node on the GPU for a few seconds and returns
+them sorted by gpuMs, with cpuMs, and for a Scene 3D its passes (G-Buffer, RT Shadows, Depth of
+Field\u2026). gpuMs is the total against budgetMs (16.67 at 60 fps). Passes run one at a time while
+measuring, so the app is slower for that moment: do not call it during a live show. Use it before
+handing over a heavy scene; if the total nears the budget, lower the most expensive pass or node.`,
+    { seconds: external_exports3.number().min(0.5).max(10).optional().describe("How long to measure (default 2)") },
+    async ({ seconds }) => {
+      try {
+        const run = await startProfile(seconds ?? 2);
+        await new Promise((r) => setTimeout(r, run.seconds * 1e3 + 200));
+        const result = await getProfile();
+        if (!result.frames) return fail("No frames were drawn while measuring (is the R3NE window visible and the Mac unlocked?).");
+        return text(result);
+      } catch (e) {
+        return fail(explain(e, "profile"));
       }
     }
   );
@@ -30889,7 +31023,9 @@ Shader nodes (2D): type="shader" + MSL source with @input annotations:
   Composer:   "scene3d" \u2014 geo_N / light_N / camera / environment inputs, outputs 'texture'
   Geometry:   "cube3d" | "sphere3d" | "plane3d" | "torus3d" | "cylinder3d" | "cone3d" | "text3d"
               | "meshLoader3d" (use the import_mesh tool) (outputs 'geometry', has 'material' input)
-  Modifiers:  "instancer3d" | "noiseDisplace3d" | "twist3d" | "wave3d" (geometry in \u2192 geometry out)
+  Modifiers:  "instancer3d" | "noiseDisplace3d" | "twist3d" | "wave3d" | "bend3d" | "stagger3d" | "edge3d" | "wrap3d" (geometry in \u2192
+              geometry out; a flower: mesh along +X \u2192 instancer3d {mode:1, facing:1, uniqueCopies:1} \u2192 stagger3d
+              \u2192 edge3d \u2192 bend3d \u2192 wrap3d)
   Lights:     "directionalLight3d" | "pointLight3d" | "spotLight3d" | "areaLight3d" | "lightArray3d"
               (outputs 'light'); "sky3d" = physical sky (environment) + 'sun' light output
   Camera:     "camera3d"  (outputs 'camera'; lens: fov, fStop, focusDistance, shutterSpeed, iso, ndFilter)

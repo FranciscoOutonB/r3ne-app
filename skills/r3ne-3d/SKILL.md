@@ -17,6 +17,10 @@ The MCP tool names below are bare. Their prefix depends on how the server is ins
 | `get_node` | Exact port names and current values, a Mesh Loader's parts and bounds, and every Scene 3D setting |
 | `import_mesh` | A model file → a Mesh Loader 3D node, wired into a scene, with its load report |
 | `look_at` | Aiming a camera or light from an eye point at a target (it does the rotation math) |
+| `frame_subject` | Composing in words: the subject fills this much of the frame, here (0.10.1+) |
+| `contact_sheet` | **Seeing** a whole move, or one param at several values, in one image (0.10.1+) |
+| `publish_params` | Turning params into knobs for Server, Resolume and remotes (0.10.1+) |
+| `profile` | What each node and Scene 3D pass costs (0.10.1+; not during a live show) |
 | `snapshot` | **Seeing** the render as an image (`offline: true` on a Scene 3D gives an Export-identical frame) |
 | `save_project` / `open_project` | Writing or opening a `.r3d` file |
 
@@ -109,6 +113,7 @@ Say in one sentence what you see and what you'll change, then change it.
 - `references/look-recipes.md`: when lighting or grading a scene, or when the user names a mood (golden hour, neon, night, studio, fog).
 - `references/gotchas.md`: when something looks wrong or a parameter "does nothing".
 - `references/mapping.md`: for projection mapping, several projectors/screens, LED strips or LED tunnels/domes (screen map onto a custom mesh), camera rigs, or routing 3D views to outputs.
+- `references/living-geometry.md`: for flowers and anything made of copies that open, bend or ripple, for one knob that drives several things, and for `frame_subject` / `contact_sheet` / `publish_params` (R3NE 0.10.1 or later).
 - `references/performance.md`: for live or VJ use, heavy scenes, ray tracing or path tracing, or many instances.
 
 ## 7. Style
